@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:alarm/alarm.dart';
 import 'auth_service.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/dashboard/dashboard_screen.dart';
-import '../../features/dashboard/alarm_ring_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/prescriptions/prescription_list_screen.dart';
 import '../../features/prescriptions/prescription_form_screen.dart';
@@ -15,17 +13,11 @@ import '../../features/scan/scan_screen.dart';
 import '../../features/dashboard/analytics_screen.dart';
 
 final GoRouter goRouter = GoRouter(
-  initialLocation: '/',
+  initialLocation: '/dashboard',
   redirect: (BuildContext context, GoRouterState state) {
-    final user = AuthService().currentUser;
     final isLoggingIn = state.matchedLocation == '/';
 
-    // If the user is not logged in, force them to stay on the login screen
-    if (user == null) {
-      return '/';
-    }
-
-    // If the user is logged in and trying to access the login page, redirect to Dashboard
+    // Redirect any access to root to /dashboard
     if (isLoggingIn) {
       return '/dashboard';
     }
@@ -43,13 +35,6 @@ final GoRouter goRouter = GoRouter(
       path: '/dashboard',
       builder: (BuildContext context, GoRouterState state) {
         return const DashboardScreen();
-      },
-    ),
-    GoRoute(
-      path: '/alarm-ring',
-      builder: (BuildContext context, GoRouterState state) {
-        final settings = state.extra as AlarmSettings;
-        return AlarmRingScreen(alarmSettings: settings);
       },
     ),
     GoRoute(

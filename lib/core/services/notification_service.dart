@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
+import 'package:permission_handler/permission_handler.dart';
 import '../shared/models.dart';
 import 'database_service.dart';
 
@@ -18,15 +19,8 @@ class NotificationService {
     
     const AndroidInitializationSettings initializationSettingsAndroid = AndroidInitializationSettings('@mipmap/launcher_icon');
     
-    const DarwinInitializationSettings initializationSettingsDarwin = DarwinInitializationSettings(
-      requestAlertPermission: false,
-      requestBadgePermission: false,
-      requestSoundPermission: false,
-    );
-
     const InitializationSettings initializationSettings = InitializationSettings(
       android: initializationSettingsAndroid,
-      iOS: initializationSettingsDarwin,
     );
 
     await flutterLocalNotificationsPlugin.initialize(
@@ -35,18 +29,24 @@ class NotificationService {
     );
   }
 
-  Future<void> requestPermissions() async {
+  Future<bool> requestPermissions() async {
+    var status = await Permission.notification.status;
+    if (status.isGranted) {
+      return true;
+    }
+
+    status = await Permission.notification.request();
+
+    // Fallback/native plugin requests
     await flutterLocalNotificationsPlugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
         ?.requestNotificationsPermission();
-        
-    await flutterLocalNotificationsPlugin
-        .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
-        ?.requestPermissions(
-          alert: true,
-          badge: true,
-          sound: true,
-        );
+
+    if (!status.isGranted) {
+      await openAppSettings();
+      return false;
+    }
+    return true;
   }
 
   void _onDidReceiveNotificationResponse(NotificationResponse response) async {
@@ -91,6 +91,7 @@ class NotificationService {
   Future<void> scheduleMedicineReminders(Medicine medicine) async {
     // First cancel any existing notifications for this medicine
     await cancelMedicineReminders(medicine);
+    if (medicine.alarmEnabled) return;
 
     // If the medicine duration has already ended, don't schedule
     final today = DateTime.now();
@@ -112,16 +113,8 @@ class NotificationService {
       ],
     );
 
-    const iosPlatformChannelSpecifics = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-      categoryIdentifier: 'medicine_actions',
-    );
-
     final notificationDetails = NotificationDetails(
       android: androidPlatformChannelSpecifics,
-      iOS: iosPlatformChannelSpecifics,
     );
 
     for (int i = 0; i < medicine.reminderTimes.length; i++) {
@@ -172,7 +165,6 @@ class NotificationService {
 
     final notificationDetails = NotificationDetails(
       android: androidDetails,
-      iOS: const DarwinNotificationDetails(),
     );
 
     final snoozeTime = tz.TZDateTime.now(tz.local).add(const Duration(minutes: 10));
@@ -235,7 +227,6 @@ class NotificationService {
 
     final notificationDetails = NotificationDetails(
       android: androidDetails,
-      iOS: const DarwinNotificationDetails(),
     );
 
     // Generate unique notification ID

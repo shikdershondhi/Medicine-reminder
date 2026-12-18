@@ -14,9 +14,13 @@ class DatabaseService {
   factory DatabaseService() => _instance;
   DatabaseService._internal();
 
-  Future<void> init() async {
-    final dir = await getApplicationDocumentsDirectory();
-    await Hive.initFlutter(dir.path);
+  Future<void> init({String? testPath}) async {
+    if (testPath != null) {
+      Hive.init(testPath);
+    } else {
+      final dir = await getApplicationDocumentsDirectory();
+      await Hive.initFlutter(dir.path);
+    }
     
     _settingsBox = await Hive.openBox('settings');
     _prescriptionsBox = await Hive.openBox('prescriptions');
@@ -56,6 +60,14 @@ class DatabaseService {
 
   Future<void> setDarkMode(bool value) async {
     await _settingsBox.put('darkMode', value);
+  }
+
+  String getAlarmRingtone() {
+    return _settingsBox.get('alarmRingtone', defaultValue: 'Clinical Alert (Default)') as String;
+  }
+
+  Future<void> setAlarmRingtone(String value) async {
+    await _settingsBox.put('alarmRingtone', value);
   }
 
   DateTime? getLastSync() {
@@ -185,6 +197,7 @@ class DatabaseService {
       'medicines': medicines,
       'logs': logs,
       'darkMode': darkMode,
+      'alarmRingtone': getAlarmRingtone(),
       'lastSync': lastSync,
       'timestamp': DateTime.now().toIso8601String(),
     };
@@ -197,6 +210,9 @@ class DatabaseService {
     }
     if (backup['darkMode'] != null) {
       await setDarkMode(backup['darkMode'] == true);
+    }
+    if (backup['alarmRingtone'] != null) {
+      await setAlarmRingtone(backup['alarmRingtone'].toString());
     }
 
     // Replace prescriptions

@@ -12,7 +12,8 @@ class AlarmRingScreen extends ConsumerStatefulWidget {
   ConsumerState<AlarmRingScreen> createState() => _AlarmRingScreenState();
 }
 
-class _AlarmRingScreenState extends ConsumerState<AlarmRingScreen> with SingleTickerProviderStateMixin {
+class _AlarmRingScreenState extends ConsumerState<AlarmRingScreen>
+    with SingleTickerProviderStateMixin {
   late AnimationController _animationController;
 
   @override
@@ -45,63 +46,72 @@ class _AlarmRingScreenState extends ConsumerState<AlarmRingScreen> with SingleTi
             children: [
               const SizedBox(height: 20),
               // Alarm Bell Pulsing Ring
-              Column(
-                children: [
-                  AnimatedBuilder(
-                    animation: _animationController,
-                    builder: (context, child) {
-                      return Transform.scale(
-                        scale: 1.0 + (_animationController.value * 0.15),
-                        child: Container(
-                          padding: const EdgeInsets.all(32),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.2),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white.withOpacity(0.4), width: 2),
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        AnimatedBuilder(
+                          animation: _animationController,
+                          builder: (context, child) {
+                            return Transform.scale(
+                              scale: 1.0 + (_animationController.value * 0.15),
+                              child: Container(
+                                padding: const EdgeInsets.all(32),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.2),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white.withOpacity(0.4),
+                                    width: 2,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.alarm,
+                                  size: 80,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 32),
+                        const Text(
+                          'MEDICATION ALARM',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 2.0,
+                            color: Colors.white70,
                           ),
-                          child: const Icon(
-                            Icons.alarm,
-                            size: 80,
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          widget.alarmSettings.notificationSettings.title,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
                             color: Colors.white,
                           ),
                         ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 32),
-                  const Text(
-                    'MEDICATION ALARM',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 2.0,
-                      color: Colors.white70,
+                        const SizedBox(height: 12),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                          child: Text(
+                            bodyText,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Text(
-                    widget.alarmSettings.notificationSettings.title,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Text(
-                      bodyText,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.white70,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
               // Stop / Snooze Action Buttons
               Column(
@@ -110,9 +120,6 @@ class _AlarmRingScreenState extends ConsumerState<AlarmRingScreen> with SingleTi
                   ElevatedButton(
                     onPressed: () async {
                       await ref.read(alarmServiceProvider).stopAlarm(alarmId);
-                      if (mounted) {
-                        Navigator.pop(context);
-                      }
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.white,
@@ -124,7 +131,7 @@ class _AlarmRingScreenState extends ConsumerState<AlarmRingScreen> with SingleTi
                       ),
                     ),
                     child: const Text(
-                      'I have taken it (STOP)',
+                      'Stop alarm',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -134,10 +141,9 @@ class _AlarmRingScreenState extends ConsumerState<AlarmRingScreen> with SingleTi
                   const SizedBox(height: 16),
                   OutlinedButton(
                     onPressed: () async {
-                      await ref.read(alarmServiceProvider).snoozeAlarm(widget.alarmSettings);
-                      if (mounted) {
-                        Navigator.pop(context);
-                      }
+                      await ref
+                          .read(alarmServiceProvider)
+                          .snoozeAlarm(widget.alarmSettings);
                     },
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),

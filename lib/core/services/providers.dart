@@ -33,10 +33,32 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
   final DatabaseService _db;
   ThemeModeNotifier(this._db) : super(_db.isDarkMode() ? ThemeMode.dark : ThemeMode.light);
 
+  /// Re-read the stored theme, e.g. after restoring a backup.
+  void reload() => state = _db.isDarkMode() ? ThemeMode.dark : ThemeMode.light;
+
   void toggle() async {
     final value = state == ThemeMode.dark;
     await _db.setDarkMode(!value);
     state = !value ? ThemeMode.dark : ThemeMode.light;
+  }
+}
+
+// --- Alarm Ringtone State ---
+final alarmRingtoneProvider = StateNotifierProvider<AlarmRingtoneNotifier, String>((ref) {
+  final db = ref.watch(dbServiceProvider);
+  return AlarmRingtoneNotifier(db);
+});
+
+class AlarmRingtoneNotifier extends StateNotifier<String> {
+  final DatabaseService _db;
+  AlarmRingtoneNotifier(this._db) : super(_db.getAlarmRingtone());
+
+  /// Re-read the stored ringtone, e.g. after restoring a backup.
+  void reload() => state = _db.getAlarmRingtone();
+
+  Future<void> setRingtone(String value) async {
+    await _db.setAlarmRingtone(value);
+    state = value;
   }
 }
 
@@ -104,6 +126,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     try {
       await _authService.signOut();
       await DatabaseService().clearAllData(); // Clear local cache on logout
+      await AlarmService().refresh();
       state = const AsyncValue.data(null);
     } catch (e, stack) {
       state = AsyncValue.error(e, stack);
@@ -168,7 +191,11 @@ class PrescriptionsNotifier extends StateNotifier<List<DoctorPrescription>> {
     if (prescription != null) {
       await _notificationService.cancelPrescriptionVisitReminder(prescription);
     }
+    for (final med in _db.getMedicines(id)) {
+      await _notificationService.cancelMedicineReminders(med);
+    }
     await _db.deletePrescription(id);
+    await AlarmService().refresh();
     load();
   }
 }
@@ -188,18 +215,28 @@ class MedicinesNotifier extends StateNotifier<List<Medicine>> {
 
   MedicinesNotifier(this._db, this._notificationService, this._alarmService) : super([]) {
     load();
+    rescheduleAllActiveAlarmsAndNotifications();
   }
 
   void load() {
     state = _db.getAllMedicines();
   }
 
+  Future<void> rescheduleAllActiveAlarmsAndNotifications() async {
+    await _alarmService.refresh();
+    for (var med in state) {
+      await _notificationService.scheduleMedicineReminders(med);
+    }
+  }
+
   Future<void> saveMedicine(Medicine medicine) async {
+    final previous = _db.getMedicine(medicine.id);
+    if (previous != null) await _notificationService.cancelMedicineReminders(previous);
     await _db.saveMedicine(medicine);
+    await _alarmService.refresh();
     
     // Reschedule notifications & alarms
     await _notificationService.scheduleMedicineReminders(medicine);
-    await _alarmService.scheduleMedicineAlarms(medicine);
     
     load();
   }
@@ -208,10 +245,10 @@ class MedicinesNotifier extends StateNotifier<List<Medicine>> {
     final medicine = _db.getMedicine(id);
     if (medicine != null) {
       await _notificationService.cancelMedicineReminders(medicine);
-      await _alarmService.cancelMedicineAlarms(medicine);
     }
     
     await _db.deleteMedicine(id);
+    await _alarmService.refresh();
     load();
   }
 }
@@ -242,6 +279,7 @@ class SyncNotifier extends StateNotifier<SyncStatus> {
         _ref.read(profileProvider.notifier).refresh();
         _ref.read(prescriptionsProvider.notifier).load();
         _ref.read(medicinesProvider.notifier).load();
+        await _ref.read(medicinesProvider.notifier).rescheduleAllActiveAlarmsAndNotifications();
       } else if (result == 'conflict') {
         state = SyncStatus.conflict;
       } else if (result == 'no_backup') {
@@ -262,6 +300,7 @@ class SyncNotifier extends StateNotifier<SyncStatus> {
       _ref.read(profileProvider.notifier).refresh();
       _ref.read(prescriptionsProvider.notifier).load();
       _ref.read(medicinesProvider.notifier).load();
+      await _ref.read(medicinesProvider.notifier).rescheduleAllActiveAlarmsAndNotifications();
     } else {
       state = SyncStatus.error;
     }

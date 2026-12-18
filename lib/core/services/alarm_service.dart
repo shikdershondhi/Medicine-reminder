@@ -1,109 +1,91 @@
-import 'dart:math';
+import 'dart:async';
+
 import 'package:alarm/alarm.dart';
-import '../shared/models.dart';
+import 'package:flutter/foundation.dart';
+
+import 'alarm_schedule.dart';
+import 'database_service.dart';
 
 class AlarmService {
   static final AlarmService _instance = AlarmService._internal();
   factory AlarmService() => _instance;
   AlarmService._internal();
 
+  Future<void> _pending = Future.value();
+  bool _initialized = false;
+
+  Stream<AlarmSettings?> get ringing =>
+      Alarm.ringing.map((set) => set.alarms.firstOrNull).distinct();
+
   Future<void> init() async {
     await Alarm.init();
-  }
-
-  int _getAlarmId(String medicineId, int timeIndex) {
-    return (medicineId.hashCode + timeIndex).abs() % 10000;
-  }
-
-  /// Schedules alarms for a medicine if alarms are enabled.
-  Future<void> scheduleMedicineAlarms(Medicine medicine) async {
-    await cancelMedicineAlarms(medicine);
-
-    if (!medicine.alarmEnabled) return;
-
-    final today = DateTime.now();
-    final endOfCourse = DateTime(medicine.endDate.year, medicine.endDate.month, medicine.endDate.day, 23, 59, 59);
-    if (today.isAfter(endOfCourse)) {
-      return;
-    }
-
-    for (int i = 0; i < medicine.reminderTimes.length; i++) {
-      final timeStr = medicine.reminderTimes[i];
-      final timeParts = timeStr.split(':');
-      if (timeParts.length < 2) continue;
-
-      final hour = int.tryParse(timeParts[0]) ?? 8;
-      final minute = int.tryParse(timeParts[1]) ?? 0;
-
-      final alarmId = _getAlarmId(medicine.id, i);
-      final alarmTime = _nextInstanceOfTime(hour, minute);
-
-      // Only schedule if the alarm time is within the medicine course duration
-      if (alarmTime.isAfter(endOfCourse)) continue;
-
-      final alarmSettings = AlarmSettings(
-        id: alarmId,
-        dateTime: alarmTime,
-        assetAudioPath: 'assets/audio/alarm.mp3', // Configured in pubspec.yaml
-        loopAudio: true,
-        vibrate: true,
-        notificationSettings: NotificationSettings(
-          title: 'Medicine Alarm: ${medicine.name}',
-          body: 'Time to take your ${medicine.name} ${medicine.strength} (${medicine.foodRelation})!',
-          stopButton: 'Stop',
-        ),
-        volumeSettings: const VolumeSettings.fixed(
-          volume: 0.8,
+    _initialized = true;
+    await refresh();
+    ringing.where((alarm) => alarm != null).listen((_) {
+      unawaited(
+        refresh().catchError(
+          (Object e, StackTrace stack) => FlutterError.reportError(
+            FlutterErrorDetails(exception: e, stack: stack),
+          ),
         ),
       );
-
-      try {
-        await Alarm.set(alarmSettings: alarmSettings);
-        print("Alarm scheduled successfully: id=$alarmId at $alarmTime");
-      } catch (e) {
-        print("Error scheduling alarm: $e");
-      }
-    }
+    });
   }
 
-  /// Cancels all alarms for a medicine.
-  Future<void> cancelMedicineAlarms(Medicine medicine) async {
-    for (int i = 0; i < medicine.reminderTimes.length; i++) {
-      final alarmId = _getAlarmId(medicine.id, i);
-      try {
-        await Alarm.stop(alarmId);
-      } catch (e) {
-        // Ignore errors if alarm was not set
-      }
-    }
+  Future<void> _serialize(Future<void> Function() action) {
+    final next = _pending.then((_) => action());
+    _pending = next.catchError((Object _) {});
+    return next;
   }
 
-  /// Stops an active ringing alarm.
-  Future<void> stopAlarm(int id) async {
-    await Alarm.stop(id);
-  }
+  Future<void> refresh() => _serialize(() => _reconcile());
 
-  /// Snoozes a running alarm by resetting it for 5 minutes later.
-  Future<void> snoozeAlarm(AlarmSettings activeAlarm) async {
-    await Alarm.stop(activeAlarm.id);
-    final snoozedTime = DateTime.now().add(const Duration(minutes: 5));
-    final newSettings = activeAlarm.copyWith(
-      dateTime: snoozedTime,
+  Future<void> _reconcile({AlarmSettings? snooze}) async {
+    if (!_initialized) return;
+    final existing = await Alarm.getAlarms();
+    final medicines = DatabaseService().getAllMedicines();
+    // The Android plugin rounds trigger delays down to whole seconds.
+    final now = DateTime.now().add(const Duration(seconds: 1));
+    final wanted = planMedicineAlarms(
+      medicines,
+      now,
+      existing: existing,
+      snooze: snooze,
     );
-    await Alarm.set(alarmSettings: newSettings);
-  }
 
-  /// Helper to get the stream of ringing alarms
-  Stream<AlarmSettings> get ringStream => Alarm.ringing
-      .where((alarmSet) => alarmSet.alarms.isNotEmpty)
-      .map((alarmSet) => alarmSet.alarms.first);
-
-  DateTime _nextInstanceOfTime(int hour, int minute) {
-    final now = DateTime.now();
-    DateTime scheduledDate = DateTime(now.year, now.month, now.day, hour, minute);
-    if (scheduledDate.isBefore(now)) {
-      scheduledDate = scheduledDate.add(const Duration(days: 1));
+    for (final alarm in existing) {
+      if (Alarm.ringing.value.containsId(alarm.id)) {
+        wanted.remove(alarm.id);
+        continue;
+      }
+      final replacement = wanted[alarm.id];
+      if (replacement == alarm) {
+        wanted.remove(alarm.id);
+      } else if (replacement == null) {
+        // A native alarm may be firing while its platform callback is in flight.
+        if (alarm.payload != null &&
+            now.difference(alarm.dateTime).inMilliseconds.abs() < 1500)
+          continue;
+        await Alarm.stop(alarm.id);
+      }
     }
-    return scheduledDate;
+
+    for (final alarm in wanted.values) {
+      if (!await Alarm.set(alarmSettings: alarm)) {
+        throw StateError(
+          'Could not schedule medicine alarm at ${alarm.dateTime}',
+        );
+      }
+    }
   }
+
+  Future<void> stopAlarm(int id) => _serialize(() async {
+    if (Alarm.ringing.value.containsId(id)) await Alarm.stop(id);
+  });
+
+  Future<void> snoozeAlarm(AlarmSettings alarm) => _serialize(() async {
+    if (!Alarm.ringing.value.containsId(alarm.id)) return;
+    await _reconcile(snooze: alarm);
+    await Alarm.stop(alarm.id);
+  });
 }

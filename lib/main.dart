@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -10,6 +9,7 @@ import 'core/services/auth_service.dart';
 import 'core/services/navigation.dart';
 import 'core/services/providers.dart';
 import 'core/theme/app_theme.dart';
+import 'features/dashboard/alarm_ring_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,8 +29,6 @@ void main() async {
   // 4. Try loading Firebase configuration
   bool isFirebaseInitialized = false;
   try {
-    // Under normal compile conditions, this checks for google-services.json (Android)
-    // and GoogleService-Info.plist (iOS).
     await Firebase.initializeApp();
     AuthService.isFirebaseInitialized = true;
     isFirebaseInitialized = true;
@@ -56,28 +54,7 @@ class MyApp extends ConsumerStatefulWidget {
 }
 
 class _MyAppState extends ConsumerState<MyApp> {
-  StreamSubscription<AlarmSettings>? _alarmSubscription;
-
-  @override
-  void initState() {
-    super.initState();
-    // Globally listen to the ringing alarm stream. When it fires, 
-    // we push the full-screen AlarmRingScreen overlay onto the navigation stack.
-    _alarmSubscription = AlarmService().ringStream.listen((alarmSettings) {
-      _navigateToAlarmRing(alarmSettings);
-    });
-  }
-
-  @override
-  void dispose() {
-    _alarmSubscription?.cancel();
-    super.dispose();
-  }
-
-  void _navigateToAlarmRing(AlarmSettings settings) {
-    // Push the full-screen overlay onto the active context
-    goRouter.push('/alarm-ring', extra: settings);
-  }
+  late final _ringing = AlarmService().ringing;
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +66,20 @@ class _MyAppState extends ConsumerState<MyApp> {
       darkTheme: AppTheme.darkTheme,
       themeMode: themeMode,
       routerConfig: goRouter,
+      builder: (context, child) => StreamBuilder<AlarmSettings?>(
+        stream: _ringing,
+        builder: (context, snapshot) {
+          final alarm = snapshot.data;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Offstage(offstage: alarm != null, child: child),
+              if (alarm != null)
+                AlarmRingScreen(key: ValueKey(alarm.id), alarmSettings: alarm),
+            ],
+          );
+        },
+      ),
       debugShowCheckedModeBanner: false,
     );
   }
