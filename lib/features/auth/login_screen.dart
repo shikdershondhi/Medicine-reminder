@@ -85,7 +85,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   children: [
                     // Icon / Logo
                     const Center(
-                      child: AppLogo(size: 64, padding: 20),
+                      child: AppLogo(size: 104),
                     ),
                     const SizedBox(height: 24),
                     // App Title

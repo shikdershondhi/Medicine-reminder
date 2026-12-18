@@ -181,7 +181,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const AppLogo(size: 18, padding: 6),
+            const AppLogo(size: 30),
             const SizedBox(width: 8),
             Text(
               'MedTrack',

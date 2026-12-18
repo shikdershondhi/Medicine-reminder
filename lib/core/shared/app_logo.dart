@@ -1,30 +1,18 @@
 import 'package:flutter/material.dart';
 
 class AppLogo extends StatelessWidget {
-  final double size;
-  final double padding;
-  final Color? color;
+  const AppLogo({super.key, required this.size});
 
-  const AppLogo({
-    super.key,
-    this.size = 64,
-    this.padding = 20,
-    this.color,
-  });
+  final double size;
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = color ?? Theme.of(context).colorScheme.primary;
-    return Container(
-      padding: EdgeInsets.all(padding),
-      decoration: BoxDecoration(
-        color: primaryColor.withOpacity(0.15),
-        shape: BoxShape.circle,
-      ),
-      child: Icon(
-        Icons.healing_outlined,
-        size: size,
-        color: primaryColor,
+    return ClipOval(
+      child: Image.asset(
+        'assets/logo.png',
+        width: size,
+        height: size,
+        excludeFromSemantics: true,
       ),
     );
   }

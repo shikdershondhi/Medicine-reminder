@@ -1,6 +1,6 @@
 # Medicine Reminder (MedTrack) Flutter App
 
-A production-ready personal medicine tracking and reminder mobile application built for Android and iOS. 
+MedTrack is a personal medicine tracking and reminder app for Android.
 
 MedTrack helps users manage doctor prescriptions, schedule daily medicine reminders and ringing alarms, track medication progress offline, and securely synchronize data to their personal Google Drive storage.
 
@@ -65,7 +65,7 @@ lib/
 ## ⚡ Quick Start & Run Locally
 
 ### 1. Prerequisites
-Ensure you have the Flutter SDK installed (`flutter --version` checks version 3.44.0+) and an active simulator or connected physical device.
+Ensure you have the Flutter SDK installed (`flutter --version` checks version 3.44.0+) and a running Android emulator or connected Android device.
 
 ### 2. Install Dependencies
 Get packages locally:
@@ -78,7 +78,8 @@ If you haven't set up Firebase and Google APIs yet, **the app has a built-in saf
 
 Launch the app:
 ```bash
-flutter run
+flutter devices
+flutter run -d <android-device-id>
 ```
 
 ---
@@ -108,12 +109,6 @@ To configure real Google SSO login, follow these steps:
     *   Find the row starting with `SHA1:` and paste it.
 4. Download the generated `google-services.json` and place it inside `android/app/`.
 
-### 4. Register iOS App
-1. Click **Add App** and select **iOS**.
-2. Enter the Bundle ID: `com.example.medicine_reminder`.
-3. Download the `GoogleService-Info.plist` and drag it into Xcode inside the `Runner` folder.
-4. Add the Custom URL Schema (derived from reversed client ID) to your Info.plist URL types.
-
 ---
 
 ## ☁️ Google Drive Backup API Setup Guide
@@ -139,14 +134,17 @@ MedTrack uses the user's personal Google Drive accounts to sync JSON backups to 
 ## 🔒 Permission Specifications
 
 ### Android Permissions
-Defined inside [AndroidManifest.xml](file:///Users/shikdershondhi/Github/Medicine-reminder/android/app/src/main/AndroidManifest.xml):
+Defined inside [AndroidManifest.xml](android/app/src/main/AndroidManifest.xml):
 - `INTERNET`: For SSO, scraping MedEx, and syncing backups.
 - `CAMERA`: For scanning medicine prescriptions.
 - `POST_NOTIFICATIONS`: To display notifications on Android 13+.
 - `SCHEDULE_EXACT_ALARM` & `USE_EXACT_ALARM`: For exact alarm clocks.
 - `RECEIVE_BOOT_COMPLETED` & `WAKE_LOCK`: For rescheduling alarms on restart and waking screen.
 
-### iOS Permissions
-Defined inside [Info.plist](file:///Users/shikdershondhi/Github/Medicine-reminder/ios/Runner/Info.plist):
-- `NSCameraUsageDescription`: Visual description explaining camera usage for prescription scans.
-- `UIBackgroundModes` (audio, fetch): Allows alarm sounds to play when device screen is turned off.
+## Android releases and project site
+
+Use the same Android signing key for each release so users can update their installed app. Configure the repository Actions secrets `ANDROID_KEYSTORE_BASE64` (base64-encoded keystore), `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. For a local release build, set `ANDROID_KEYSTORE_PATH` to the keystore file and export the same password and alias variables.
+
+Set the version and increment the build number in `pubspec.yaml`. After testing the release commit, push a tag matching its version, such as `v1.0.0` for `1.0.0+1`. The Android release workflow runs the tests, builds the signed APK, and attaches it to a GitHub Release.
+
+Select **GitHub Actions** under **Settings → Pages → Build and deployment**. Changes to the site in `docs/` on `main` deploy the project page. The page links to the Android releases.
