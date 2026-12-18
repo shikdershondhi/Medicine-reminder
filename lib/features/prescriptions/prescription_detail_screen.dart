@@ -123,7 +123,7 @@ class _PrescriptionDetailScreenState extends ConsumerState<PrescriptionDetailScr
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Dr. ${prescription.doctorName}',
+                                prescription.doctorDisplayName,
                                 style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                               ),
                               const SizedBox(height: 2),

@@ -232,7 +232,7 @@ class _PrescriptionListScreenState extends ConsumerState<PrescriptionListScreen>
                   Icon(Icons.person, size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   const SizedBox(width: 8),
                   Text(
-                    'Dr. ${prescription.doctorName}',
+                    prescription.doctorDisplayName,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ],
