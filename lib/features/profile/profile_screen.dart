@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/services/providers.dart';
 import '../../core/shared/models.dart';
 import '../../core/theme/app_theme.dart';
@@ -20,6 +22,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   late TextEditingController _weightController;
   late TextEditingController _ageController;
   String _selectedSex = 'Male';
+  String? _profilePicturePath;
+  String _selectedBloodGroup = 'Unknown';
 
   @override
   void initState() {
@@ -29,6 +33,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _weightController = TextEditingController(text: profile.weight > 0 ? profile.weight.toString() : '');
     _ageController = TextEditingController(text: profile.age > 0 ? profile.age.toString() : '');
     _selectedSex = profile.sex.isNotEmpty ? profile.sex : 'Male';
+    _profilePicturePath = profile.profilePicturePath;
+    _selectedBloodGroup = profile.bloodGroup.isNotEmpty ? profile.bloodGroup : 'Unknown';
   }
 
   @override
@@ -39,6 +45,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     super.dispose();
   }
 
+  Future<void> _pickImage() async {
+    final ImagePicker picker = ImagePicker();
+    try {
+      final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+      if (image != null) {
+        setState(() {
+          _profilePicturePath = image.path;
+        });
+      }
+    } catch (e) {
+      debugPrint("Error picking image: $e");
+    }
+  }
+
   Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -47,6 +67,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       sex: _selectedSex,
       weight: double.tryParse(_weightController.text) ?? 0.0,
       age: int.tryParse(_ageController.text) ?? 0,
+      profilePicturePath: _profilePicturePath,
+      bloodGroup: _selectedBloodGroup,
     );
 
     await ref.read(profileProvider.notifier).saveProfile(profile);
@@ -85,7 +107,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             children: [
               if (widget.isOnboarding) ...[
                 const Center(
-                  child: AppLogo(size: 48, padding: 16),
+                  child: AppLogo(size: 80),
                 ),
                 const SizedBox(height: 16),
                 Text(
@@ -106,36 +128,44 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 const SizedBox(height: 24),
               ],
-              // Profile Picture Mockup
-              Center(
-                child: Stack(
-                  children: [
-                    CircleAvatar(
-                      radius: 50,
-                      backgroundColor: Theme.of(context).colorScheme.primaryContainer.withOpacity(0.3),
-                      child: Icon(
-                        Icons.person_outline,
-                        size: 50,
-                        color: Theme.of(context).colorScheme.primary,
+              // Profile Picture
+              GestureDetector(
+                onTap: _pickImage,
+                child: Center(
+                  child: Stack(
+                    children: [
+                      CircleAvatar(
+                        radius: 50,
+                        backgroundColor: Theme.of(context).colorScheme.primaryContainer.withOpacity(0.3),
+                        backgroundImage: _profilePicturePath != null
+                            ? FileImage(File(_profilePicturePath!))
+                            : null,
+                        child: _profilePicturePath == null
+                            ? Icon(
+                                Icons.person_outline,
+                                size: 50,
+                                color: Theme.of(context).colorScheme.primary,
+                              )
+                            : null,
                       ),
-                    ),
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: AppColors.secondaryContainer,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.camera_alt,
-                          size: 18,
-                          color: Colors.white,
+                      Positioned(
+                        bottom: 0,
+                        right: 0,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: AppColors.secondaryContainer,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.camera_alt,
+                            size: 18,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 32),
@@ -195,6 +225,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   if (val == null || val.isEmpty) return 'Please enter your age';
                   if (int.tryParse(val) == null) return 'Please enter a valid integer';
                   return null;
+                },
+              ),
+              const SizedBox(height: 20),
+              // Blood Group Dropdown
+              DropdownButtonFormField<String>(
+                value: _selectedBloodGroup,
+                decoration: const InputDecoration(
+                  labelText: 'Blood Group',
+                  prefixIcon: Icon(Icons.bloodtype_outlined),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'A+', child: Text('A+')),
+                  DropdownMenuItem(value: 'A-', child: Text('A-')),
+                  DropdownMenuItem(value: 'B+', child: Text('B+')),
+                  DropdownMenuItem(value: 'B-', child: Text('B-')),
+                  DropdownMenuItem(value: 'AB+', child: Text('AB+')),
+                  DropdownMenuItem(value: 'AB-', child: Text('AB-')),
+                  DropdownMenuItem(value: 'O+', child: Text('O+')),
+                  DropdownMenuItem(value: 'O-', child: Text('O-')),
+                  DropdownMenuItem(value: 'Unknown', child: Text('Unknown')),
+                ],
+                onChanged: (val) {
+                  if (val != null) {
+                    setState(() => _selectedBloodGroup = val);
+                  }
                 },
               ),
               const SizedBox(height: 40),

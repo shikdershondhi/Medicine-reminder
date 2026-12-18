@@ -21,41 +21,33 @@ class SettingsScreen extends ConsumerWidget {
     String? savedPath;
 
     try {
-      if (Platform.isAndroid) {
-        try {
-          const channel = MethodChannel('com.example.medicine_reminder/backup');
-          savedPath = await channel.invokeMethod<String>('saveToDownloads', {
-            'fileName': 'medicine_reminder_backup.json',
-            'content': jsonString,
-          });
-        } catch (methodChannelError) {
-          print("MethodChannel failed, running fallback: $methodChannelError");
-          // Fallback logic if MethodChannel fails
-          final status = await Permission.storage.request();
-          if (status.isGranted) {
-            final downloadDir = Directory('/storage/emulated/0/Download');
-            if (await downloadDir.exists()) {
-              final file = File('${downloadDir.path}/medicine_reminder_backup.json');
-              await file.writeAsString(jsonString);
-              savedPath = file.path;
-            }
-          }
-          
-          if (savedPath == null) {
-            final extDirs = await getExternalStorageDirectories(type: StorageDirectory.downloads);
-            if (extDirs != null && extDirs.isNotEmpty) {
-              final file = File('${extDirs.first.path}/medicine_reminder_backup.json');
-              await file.writeAsString(jsonString);
-              savedPath = file.path;
-            }
+      try {
+        const channel = MethodChannel('com.example.medicine_reminder/backup');
+        savedPath = await channel.invokeMethod<String>('saveToDownloads', {
+          'fileName': 'medicine_reminder_backup.json',
+          'content': jsonString,
+        });
+      } catch (methodChannelError) {
+        print("MethodChannel failed, running fallback: $methodChannelError");
+        // Fallback logic if MethodChannel fails
+        final status = await Permission.storage.request();
+        if (status.isGranted) {
+          final downloadDir = Directory('/storage/emulated/0/Download');
+          if (await downloadDir.exists()) {
+            final file = File('${downloadDir.path}/medicine_reminder_backup.json');
+            await file.writeAsString(jsonString);
+            savedPath = file.path;
           }
         }
-      } else if (Platform.isIOS) {
-        // Write to Application Documents Directory (shows up in Files app due to plist keys)
-        final docDir = await getApplicationDocumentsDirectory();
-        final file = File('${docDir.path}/medicine_reminder_backup.json');
-        await file.writeAsString(jsonString);
-        savedPath = file.path;
+
+        if (savedPath == null) {
+          final extDirs = await getExternalStorageDirectories(type: StorageDirectory.downloads);
+          if (extDirs != null && extDirs.isNotEmpty) {
+            final file = File('${extDirs.first.path}/medicine_reminder_backup.json');
+            await file.writeAsString(jsonString);
+            savedPath = file.path;
+          }
+        }
       }
     } catch (e) {
       print("Error saving backup file: $e");
@@ -85,23 +77,18 @@ class SettingsScreen extends ConsumerWidget {
   Future<void> _importBackupFromFile(BuildContext context, WidgetRef ref) async {
     String? jsonContent;
 
-    if (Platform.isAndroid) {
-      try {
-        const channel = MethodChannel('com.example.medicine_reminder/backup');
-        jsonContent = await channel.invokeMethod<String>('selectBackupFile');
-        if (jsonContent == null) {
-          // User cancelled selection
-          return;
-        }
-      } catch (e) {
-        print("Error reading file via MethodChannel: $e");
-        if (context.mounted) {
-          _showImportDialog(context, ref);
-        }
+    try {
+      const channel = MethodChannel('com.example.medicine_reminder/backup');
+      jsonContent = await channel.invokeMethod<String>('selectBackupFile');
+      if (jsonContent == null) {
+        // User cancelled selection
         return;
       }
-    } else {
-      _showImportDialog(context, ref);
+    } catch (e) {
+      print("Error reading file via MethodChannel: $e");
+      if (context.mounted) {
+        _showImportDialog(context, ref);
+      }
       return;
     }
 
@@ -115,6 +102,12 @@ class SettingsScreen extends ConsumerWidget {
       ref.read(profileProvider.notifier).refresh();
       ref.read(prescriptionsProvider.notifier).load();
       ref.read(medicinesProvider.notifier).load();
+      ref.read(logsProvider.notifier).load();
+      ref.read(themeModeProvider.notifier).reload();
+      ref.read(alarmRingtoneProvider.notifier).reload();
+
+      // Reschedule alarms and notifications for restored data
+      await ref.read(medicinesProvider.notifier).rescheduleAllActiveAlarmsAndNotifications();
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -140,6 +133,7 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(profileProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final alarmRingtone = ref.watch(alarmRingtoneProvider);
     final db = ref.watch(dbServiceProvider);
 
     final lastSyncDate = db.getLastSync();
@@ -164,7 +158,12 @@ class SettingsScreen extends ConsumerWidget {
                   CircleAvatar(
                     radius: 30,
                     backgroundColor: Theme.of(context).colorScheme.primary.withOpacity(0.1),
-                    child: Icon(Icons.person, size: 30, color: Theme.of(context).colorScheme.primary),
+                    backgroundImage: profile.profilePicturePath != null
+                        ? FileImage(File(profile.profilePicturePath!))
+                        : null,
+                    child: profile.profilePicturePath == null
+                        ? Icon(Icons.person, size: 30, color: Theme.of(context).colorScheme.primary)
+                        : null,
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -176,8 +175,8 @@ class SettingsScreen extends ConsumerWidget {
                           style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          '${profile.sex} • ${profile.age} Yrs • ${profile.weight} kg',
+                         Text(
+                          '${profile.sex} • ${profile.age} Yrs • ${profile.weight} kg • ${profile.bloodGroup}',
                           style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
                         ),
                       ],
@@ -211,13 +210,29 @@ class SettingsScreen extends ConsumerWidget {
                   title: const Text('Notification Permissions'),
                   subtitle: const Text('Manage reminder access status'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => ref.read(notificationServiceProvider).requestPermissions(),
+                  onTap: () async {
+                    final isGranted = await ref.read(notificationServiceProvider).requestPermissions();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            isGranted
+                                ? 'Notification permission is granted!'
+                                : 'Permission denied. Please enable notifications in the system settings screen.',
+                          ),
+                          backgroundColor: isGranted ? AppColors.primary : Theme.of(context).colorScheme.error,
+                        ),
+                      );
+                    }
+                  },
                 ),
                 const Divider(height: 1),
-                const ListTile(
-                  leading: Icon(Icons.volume_up_outlined),
-                  title: Text('Alarm Ringtone'),
-                  subtitle: Text('Default: 1-Second Silence (System Default)'),
+                ListTile(
+                  leading: const Icon(Icons.volume_up_outlined),
+                  title: const Text('Alarm Ringtone'),
+                  subtitle: Text(alarmRingtone),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _showRingtoneSelector(context, ref, alarmRingtone),
                 ),
               ],
             ),
@@ -259,14 +274,8 @@ class SettingsScreen extends ConsumerWidget {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    subtitle: Text(
-                      Platform.isAndroid
-                          ? 'Select backup JSON file from Downloads/storage'
-                          : 'Restore database from pasted backup text',
-                    ),
-                    onTap: () => Platform.isAndroid
-                        ? _importBackupFromFile(context, ref)
-                        : _showImportDialog(context, ref),
+                    subtitle: const Text('Select backup JSON file from Downloads/storage'),
+                    onTap: () => _importBackupFromFile(context, ref),
                   ),
                 ],
               ),
@@ -281,7 +290,7 @@ class SettingsScreen extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(vertical: 16.0),
               child: Column(
                 children: [
-                  const AppLogo(size: 40, padding: 12),
+                  const AppLogo(size: 64),
                   const SizedBox(height: 8),
                   Text(
                     'MedTrack',
@@ -309,19 +318,6 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 32),
-
-          // Logout Button
-          ElevatedButton(
-            onPressed: () => _showLogoutConfirmation(context, ref),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.tertiaryContainer,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            child: const Text('Log Out Account', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-          const SizedBox(height: 48),
         ],
       ),
       bottomNavigationBar: Container(
@@ -367,33 +363,6 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  void _showLogoutConfirmation(BuildContext context, WidgetRef ref) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Log Out?'),
-        content: const Text(
-          'Are you sure you want to log out? All your local prescription data will be cleared.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(context);
-              await ref.read(authNotifierProvider.notifier).signOut();
-              if (context.mounted) {
-                context.go('/');
-              }
-            },
-            child: Text('Log Out', style: TextStyle(color: AppColors.tertiary)),
-          ),
-        ],
-      ),
-    );
-  }
 
   void _showImportDialog(BuildContext context, WidgetRef ref) {
     final textController = TextEditingController();
@@ -440,6 +409,12 @@ class SettingsScreen extends ConsumerWidget {
                 ref.read(profileProvider.notifier).refresh();
                 ref.read(prescriptionsProvider.notifier).load();
                 ref.read(medicinesProvider.notifier).load();
+                ref.read(logsProvider.notifier).load();
+                ref.read(themeModeProvider.notifier).reload();
+                ref.read(alarmRingtoneProvider.notifier).reload();
+
+                // Reschedule alarms and notifications for restored data
+                await ref.read(medicinesProvider.notifier).rescheduleAllActiveAlarmsAndNotifications();
 
                 Navigator.pop(dialogContext);
 
@@ -470,6 +445,65 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+
+  void _showRingtoneSelector(BuildContext context, WidgetRef ref, String currentRingtone) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Select Alarm Ringtone'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RadioListTile<String>(
+                title: const Text('Clinical Alert (Default)'),
+                value: 'Clinical Alert (Default)',
+                groupValue: currentRingtone,
+                onChanged: (val) async {
+                  if (val != null) {
+                    await ref.read(alarmRingtoneProvider.notifier).setRingtone(val);
+                    // Reschedule alarms with new ringtone
+                    await ref.read(medicinesProvider.notifier).rescheduleAllActiveAlarmsAndNotifications();
+                    if (dialogContext.mounted) Navigator.pop(dialogContext);
+                  }
+                },
+              ),
+              RadioListTile<String>(
+                title: const Text('Gentle Chimes'),
+                value: 'Gentle Chimes',
+                groupValue: currentRingtone,
+                onChanged: (val) async {
+                  if (val != null) {
+                    await ref.read(alarmRingtoneProvider.notifier).setRingtone(val);
+                    await ref.read(medicinesProvider.notifier).rescheduleAllActiveAlarmsAndNotifications();
+                    if (dialogContext.mounted) Navigator.pop(dialogContext);
+                  }
+                },
+              ),
+              RadioListTile<String>(
+                title: const Text('Digital Beep'),
+                value: 'Digital Beep',
+                groupValue: currentRingtone,
+                onChanged: (val) async {
+                  if (val != null) {
+                    await ref.read(alarmRingtoneProvider.notifier).setRingtone(val);
+                    await ref.read(medicinesProvider.notifier).rescheduleAllActiveAlarmsAndNotifications();
+                    if (dialogContext.mounted) Navigator.pop(dialogContext);
+                  }
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
     );
   }
 }

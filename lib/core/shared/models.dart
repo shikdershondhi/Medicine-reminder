@@ -5,12 +5,16 @@ class UserProfile {
   final String sex;
   final double weight;
   final int age;
+  final String? profilePicturePath;
+  final String bloodGroup;
 
   UserProfile({
     required this.name,
     required this.sex,
     required this.weight,
     required this.age,
+    this.profilePicturePath,
+    required this.bloodGroup,
   });
 
   UserProfile copyWith({
@@ -18,12 +22,16 @@ class UserProfile {
     String? sex,
     double? weight,
     int? age,
+    String? profilePicturePath,
+    String? bloodGroup,
   }) {
     return UserProfile(
       name: name ?? this.name,
       sex: sex ?? this.sex,
       weight: weight ?? this.weight,
       age: age ?? this.age,
+      profilePicturePath: profilePicturePath ?? this.profilePicturePath,
+      bloodGroup: bloodGroup ?? this.bloodGroup,
     );
   }
 
@@ -33,6 +41,8 @@ class UserProfile {
       'sex': sex,
       'weight': weight,
       'age': age,
+      'profilePicturePath': profilePicturePath,
+      'bloodGroup': bloodGroup,
     };
   }
 
@@ -42,11 +52,20 @@ class UserProfile {
       sex: map['sex']?.toString() ?? 'Male',
       weight: double.tryParse(map['weight']?.toString() ?? '') ?? 0.0,
       age: int.tryParse(map['age']?.toString() ?? '') ?? 0,
+      profilePicturePath: map['profilePicturePath']?.toString(),
+      bloodGroup: map['bloodGroup']?.toString() ?? 'Unknown',
     );
   }
 
   factory UserProfile.empty() {
-    return UserProfile(name: '', sex: 'Male', weight: 0.0, age: 0);
+    return UserProfile(
+      name: '',
+      sex: 'Male',
+      weight: 0.0,
+      age: 0,
+      profilePicturePath: null,
+      bloodGroup: 'Unknown',
+    );
   }
 
   String toJson() => json.encode(toMap());

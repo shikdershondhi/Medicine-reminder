@@ -40,13 +40,10 @@ class AuthService {
     if (isFirebaseInitialized) {
       return FirebaseAuth.instance.authStateChanges();
     } else {
-      // Mock stream based on local settings box login state
+      // Stream that emits the current mock user
       final box = Hive.box('settings');
-      return box.watch(key: 'mock_logged_in').map((event) {
-        final isLoggedIn = event.value == true;
-        final email = box.get('current_user_email', defaultValue: 'alex.johnson@gmail.com') as String;
-        return isLoggedIn ? MockUser(email: email) : null;
-      });
+      final email = box.get('current_user_email', defaultValue: 'alex.johnson@gmail.com') as String;
+      return Stream.value(MockUser(email: email));
     }
   }
 
@@ -55,9 +52,8 @@ class AuthService {
       return FirebaseAuth.instance.currentUser;
     } else {
       final box = Hive.box('settings');
-      final isLoggedIn = box.get('mock_logged_in', defaultValue: false) == true;
       final email = box.get('current_user_email', defaultValue: 'alex.johnson@gmail.com') as String;
-      return isLoggedIn ? MockUser(email: email) : null;
+      return MockUser(email: email);
     }
   }
 
@@ -98,6 +94,7 @@ class AuthService {
           sex: 'Male',
           weight: 72.5,
           age: 34,
+          bloodGroup: 'O+',
         ));
       }
       
@@ -137,6 +134,7 @@ class AuthService {
           sex: 'Male',
           weight: 70.0,
           age: 30,
+          bloodGroup: 'Unknown',
         ));
       }
       return MockUserCredential();
@@ -169,6 +167,7 @@ class AuthService {
         sex: 'Male',
         weight: 70.0,
         age: 30,
+        bloodGroup: 'Unknown',
       ));
       
       return MockUserCredential();
