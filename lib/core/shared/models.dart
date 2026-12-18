@@ -83,6 +83,15 @@ class DoctorPrescription {
   final String advice;
   final DateTime? nextVisitDate;
 
+  /// Doctor name for display, with a single "Dr." title. Does not add one if
+  /// the stored name already starts with "Dr", "Dr." or "Doctor".
+  String get doctorDisplayName {
+    final name = doctorName.trim();
+    if (name.isEmpty) return '';
+    final hasTitle = RegExp(r'^(dr\b\.?|doctor\b)', caseSensitive: false).hasMatch(name);
+    return hasTitle ? name : 'Dr. $name';
+  }
+
   DoctorPrescription({
     required this.id,
     required this.title,
